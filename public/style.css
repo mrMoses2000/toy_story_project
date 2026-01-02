@@ -1,0 +1,370 @@
+:root {
+    --bg-color: #121212;
+    --card-bg: #1e1e1e;
+    --text-primary: #ffffff;
+    --text-secondary: #aaaaaa;
+    --accent-color: #3b82f6;
+    /* Blue default */
+    --accent-hover: #2563eb;
+    --danger-color: #ef4444;
+    --danger-hover: #dc2626;
+    --active-color: #10b981;
+    /* Green for playing */
+    --border-radius: 12px;
+}
+
+body {
+    margin: 0;
+    padding: 0;
+    font-family: 'Inter', sans-serif;
+    background-color: var(--bg-color);
+    color: var(--text-primary);
+    height: 100vh;
+    overflow: hidden;
+    /* Prevent body scroll if we want fixed app feel */
+}
+
+.app-container {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    padding: 20px;
+    box-sizing: border-box;
+}
+
+/* Header */
+.main-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid #333;
+}
+
+.main-header h1 {
+    margin: 0;
+    font-size: 1.5rem;
+    font-weight: 800;
+    color: var(--text-secondary);
+}
+
+.master-controls {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+}
+
+.volume-control {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.danger-btn {
+    background-color: var(--danger-color);
+    color: white;
+    border: none;
+    padding: 15px 30px;
+    border-radius: var(--border-radius);
+    font-weight: 800;
+    font-size: 1.2rem;
+    cursor: pointer;
+    text-transform: uppercase;
+    box-shadow: 0 4px 12px rgba(239, 68, 68, 0.4);
+    transition: transform 0.1s, background-color 0.2s;
+}
+
+.danger-btn:active {
+    transform: scale(0.95);
+    background-color: var(--danger-hover);
+}
+
+/* Navigation */
+.category-nav {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 20px;
+    overflow-x: auto;
+    padding-bottom: 5px;
+}
+
+.nav-btn {
+    background-color: var(--card-bg);
+    color: var(--text-secondary);
+    border: 1px solid #333;
+    padding: 10px 20px;
+    border-radius: 20px;
+    cursor: pointer;
+    font-weight: 600;
+    white-space: nowrap;
+    transition: all 0.2s;
+}
+
+.nav-btn.active {
+    background-color: var(--accent-color);
+    color: white;
+    border-color: var(--accent-color);
+}
+
+.nav-btn.has-playing {
+    border-color: var(--active-color);
+    box-shadow: 0 0 8px rgba(16, 185, 129, 0.4);
+    position: relative;
+    padding-right: 30px;
+}
+
+.nav-btn.has-playing::after {
+    content: '';
+    position: absolute;
+    right: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 8px;
+    height: 8px;
+    background-color: var(--active-color);
+    border-radius: 50%;
+    animation: pulse 1s infinite alternate;
+}
+
+@keyframes pulse {
+    from {
+        opacity: 0.6;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+.nav-btn:hover:not(.active) {
+    background-color: #333;
+}
+
+/* Grid */
+.sound-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 15px;
+    overflow-y: auto;
+    flex-grow: 1;
+    /* Take remaining space */
+    padding-bottom: 20px;
+    /* Scroll padding */
+}
+
+.sound-card {
+    background-color: var(--card-bg);
+    border-radius: var(--border-radius);
+    padding: 15px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    height: 140px;
+    cursor: pointer;
+    position: relative;
+    overflow: hidden;
+    transition: transform 0.1s, box-shadow 0.2s;
+    border: 1px solid transparent;
+}
+
+.sound-card:hover {
+    background-color: #2a2a2a;
+}
+
+.sound-card:active {
+    /* transform: scale(0.98); Removed to avoid conflict with slider interaction */
+}
+
+.sound-card.playing {
+    border-color: var(--active-color);
+    box-shadow: 0 0 15px rgba(16, 185, 129, 0.2);
+}
+
+.sound-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    pointer-events: none;
+    /* Clicking header passes through to card unless button */
+}
+
+.sound-name {
+    font-size: 1rem;
+    font-weight: 600;
+    word-break: break-word;
+    line-height: 1.2;
+    flex-grow: 1;
+}
+
+.sound-duration-preview {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    margin-top: 5px;
+    margin-bottom: auto;
+}
+
+.play-icon {
+    font-size: 1.2rem;
+    color: var(--text-secondary);
+    margin-left: 10px;
+    opacity: 0.5;
+    transition: all 0.2s;
+}
+
+.sound-card.playing .play-icon {
+    color: var(--active-color);
+    opacity: 1;
+}
+
+.sound-footer {
+    margin-top: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    pointer-events: none;
+    /* Default none, enable on slider */
+}
+
+.sound-status {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+}
+
+/* Individual Volume Slider */
+.card-volume {
+    pointer-events: auto;
+    /* Enable interaction */
+    width: 100%;
+    -webkit-appearance: none;
+    height: 4px;
+    background: #444;
+    border-radius: 2px;
+    outline: none;
+    opacity: 0.7;
+    transition: opacity .2s;
+}
+
+.card-volume:hover {
+    opacity: 1;
+}
+
+.card-volume::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 12px;
+    height: 12px;
+    background: var(--accent-color);
+    border-radius: 50%;
+    cursor: pointer;
+}
+
+/* Multi-Track Container */
+.tracks-container {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    z-index: 200;
+    display: flex;
+    flex-direction: column-reverse;
+    /* Stack upwards */
+    background: transparent;
+    pointer-events: none;
+    /* Let clicks pass through empty space */
+}
+
+.track-row {
+    pointer-events: auto;
+    background-color: rgba(30, 30, 30, 0.95);
+    backdrop-filter: blur(10px);
+    border-top: 1px solid #333;
+    padding: 10px 20px;
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    animation: slideUp 0.3s ease-out;
+}
+
+@keyframes slideUp {
+    from {
+        transform: translateY(100%);
+        opacity: 0;
+    }
+
+    to {
+        transform: translateY(0);
+        opacity: 1;
+    }
+}
+
+.track-name-footer {
+    width: 200px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Seek Slider */
+.track-seek {
+    flex-grow: 1;
+    -webkit-appearance: none;
+    height: 6px;
+    background: #444;
+    border-radius: 3px;
+    outline: none;
+    cursor: pointer;
+}
+
+.track-seek::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 16px;
+    height: 16px;
+    background: var(--accent-color);
+    border-radius: 50%;
+    transition: transform 0.1s;
+}
+
+.track-seek::-webkit-slider-thumb:hover {
+    transform: scale(1.2);
+}
+
+.track-time {
+    font-size: 0.8rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-secondary);
+    min-width: 80px;
+    text-align: right;
+}
+
+.track-stop-btn {
+    background: none;
+    border: none;
+    color: var(--text-secondary);
+    font-size: 1.2rem;
+    cursor: pointer;
+    padding: 5px;
+    border-radius: 5px;
+}
+
+.track-stop-btn:hover {
+    color: var(--danger-color);
+    background-color: rgba(255, 255, 255, 0.1);
+}
+
+/* Scrollbar */
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+::-webkit-scrollbar-track {
+    background: #121212;
+}
+
+::-webkit-scrollbar-thumb {
+    background: #333;
+    border-radius: 4px;
+}
