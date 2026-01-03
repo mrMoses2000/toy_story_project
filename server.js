@@ -6,17 +6,23 @@ const PORT = 3000;
 
 // Path to music files
 const MUSIC_DIR = path.join(__dirname, 'музыка');
+const MEDIA_DIR = path.join(__dirname, 'медиа');
 
 // Middleware to serve static files for the UI
-app.use(express.static('public'));
+app.use(express.static(path.join(__dirname, 'public')));
 
 // Middleware to serve audio files with URL decoding
 app.use('/media', express.static(MUSIC_DIR));
+app.use('/visuals', express.static(MEDIA_DIR));
 
 // API to list files and folders
 app.get('/api/files', (req, res) => {
     try {
-        const directoryStructure = scanDirectory(MUSIC_DIR);
+        const type = req.query.type || 'audio'; // 'audio' or 'visual'
+        const baseDir = type === 'visual' ? MEDIA_DIR : MUSIC_DIR;
+
+        console.log(`Scanning ${type} from ${baseDir}`);
+        const directoryStructure = scanDirectory(baseDir, type);
         res.json(directoryStructure);
     } catch (error) {
         console.error('Error scanning directory:', error);
@@ -25,9 +31,9 @@ app.get('/api/files', (req, res) => {
 });
 
 // Helper function to scan directory recursively
-function scanDirectory(dirPath) {
+function scanDirectory(dirPath, type = 'audio') {
     const items = fs.readdirSync(dirPath, { withFileTypes: true });
-    
+
     // Sort: Folders first, then files
     items.sort((a, b) => {
         if (a.isDirectory() && !b.isDirectory()) return -1;
@@ -37,32 +43,37 @@ function scanDirectory(dirPath) {
 
     return items
         .filter(item => {
-            // Ignore hidden files like .DS_Store
-            return !item.name.startsWith('.');
+            // Ignore hidden files like .DS_Store or system folders
+            return !item.name.startsWith('.') && item.name !== 'node_modules';
         })
         .map(item => {
             if (item.isDirectory()) {
                 return {
                     type: 'folder',
                     name: item.name,
-                    children: scanDirectory(path.join(dirPath, item.name))
+                    children: scanDirectory(path.join(dirPath, item.name), type)
                 };
             } else {
-                // Check if it's an audio file
                 const ext = path.extname(item.name).toLowerCase();
-                if (['.mp3', '.wav', '.ogg', '.m4a'].includes(ext)) {
+                let valid = false;
+
+                if (type === 'audio') {
+                    if (['.mp3', '.wav', '.ogg', '.m4a'].includes(ext)) valid = true;
+                } else if (type === 'visual') {
+                    if (['.jpg', '.jpeg', '.png', '.gif', '.mp4', '.webm', '.mov'].includes(ext)) valid = true;
+                }
+
+                if (valid) {
                     return {
                         type: 'file',
                         name: item.name,
-                        path: item.name // Relative path for the frontend (to be joined with current folder buffer if needed) or just name. 
-                        // Actually, recursive structure makes flat paths harder. 
-                        // Let's rely on the structure.
+                        mediaType: type // Track type
                     };
                 }
                 return null;
             }
         })
-        .filter(item => item !== null); // Remove non-audio files
+        .filter(item => item !== null); // Remove non-matching files
 }
 
 app.listen(PORT, () => {

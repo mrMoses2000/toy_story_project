@@ -3,8 +3,11 @@ const state = {
     currentTab: 'root', // 'root' or folder name
     activeAudio: [], // Array of { id, element, btnId }
     volume: 1.0,
-    currentTrackName: ''
+    currentTrackName: '',
+    mode: 'audio' // 'audio' or 'visual'
 };
+
+const projectorChannel = new BroadcastChannel('projector_channel');
 
 // DOM Elements
 const grid = document.getElementById('sound-grid');
@@ -12,6 +15,11 @@ const nav = document.getElementById('category-nav');
 const masterVolumeSlider = document.getElementById('master-volume');
 const stopAllBtn = document.getElementById('stop-all-btn');
 const tracksContainer = document.getElementById('tracks-container');
+
+// Mode Buttons
+const btnAudio = document.getElementById('mode-audio');
+const btnVideo = document.getElementById('mode-video');
+const btnProjector = document.getElementById('open-projector-btn');
 
 async function init() {
     try {
@@ -38,6 +46,40 @@ async function init() {
 
     // Cleanup ended audio
     setInterval(cleanupAudio, 1000);
+
+    // Mode Switchers
+    btnAudio.onclick = () => switchMode('audio');
+    btnVideo.onclick = () => switchMode('visual');
+
+    // Open Projector
+    btnProjector.onclick = () => {
+        window.open('projector.html', 'ProjectorWindow', 'width=800,height=600,menubar=no,toolbar=no');
+    };
+}
+
+async function switchMode(newMode) {
+    if (state.mode === newMode) return;
+
+    state.mode = newMode;
+    state.currentTab = 'root'; // Reset tab
+
+    // UI Updates
+    if (newMode === 'audio') {
+        btnAudio.classList.add('active');
+        btnVideo.classList.remove('active');
+    } else {
+        btnAudio.classList.remove('active');
+        btnVideo.classList.add('active');
+    }
+
+    try {
+        const res = await fetch(`/api/files?type=${state.mode}`);
+        state.files = await res.json();
+        renderNav();
+        renderGrid();
+    } catch (e) {
+        console.error("Failed to load files", e);
+    }
 }
 
 function renderNav() {
@@ -99,17 +141,22 @@ function renderGrid() {
 
     let itemsToRender = [];
 
+    // Debug
+    console.log('Rendering Grid:', state.currentTab, state.mode);
+
     if (state.currentTab === 'root') {
         itemsToRender = state.files.filter(item => item.type === 'file');
     } else {
         const folder = state.files.find(item => item.type === 'folder' && item.name === state.currentTab);
         if (folder) {
             itemsToRender = folder.children.filter(child => child.type === 'file');
+        } else {
+            console.warn('Folder not found:', state.currentTab);
         }
     }
 
     if (itemsToRender.length === 0) {
-        grid.innerHTML = '<div style="color: grey; grid-column: 1/-1; text-align: center; margin-top: 50px;">No audio files in this category</div>';
+        grid.innerHTML = `<div style="color: grey; grid-column: 1/-1; text-align: center; margin-top: 50px;">No ${state.mode} files in this category</div>`;
         return;
     }
 
@@ -117,33 +164,38 @@ function renderGrid() {
         // Handle URL encoding for safely
         const folderPart = state.currentTab === 'root' ? '' : encodeURIComponent(state.currentTab) + '/';
         const filePart = encodeURIComponent(file.name);
-        const fullPath = `/media/${folderPart}${filePart}`;
 
-        const card = createSoundCard(file.name, fullPath);
+        // Dynamic base path depending on mode
+        const basePath = state.mode === 'visual' ? '/visuals' : '/media';
+        const fullPath = `${basePath}/${folderPart}${filePart}`;
+
+        const card = createSoundCard(file.name, fullPath, file);
         grid.appendChild(card);
 
-        // RESTORE STATE: Check if this file is currently playing
-        const activeObj = state.activeAudio.find(a => a.src === fullPath);
-        if (activeObj) {
-            // Update UI to match playing state
-            card.classList.add('playing');
-            card.querySelector('.sound-status').innerText = 'Playing';
-            card.querySelector('.play-icon').className = 'play-icon fa-solid fa-pause';
+        // RESTORE STATE: Check if this file is currently playing (AUDIO ONLY)
+        if (state.mode === 'audio') {
+            const activeObj = state.activeAudio.find(a => a.src === fullPath);
+            if (activeObj) {
+                // Update UI to match playing state
+                card.classList.add('playing');
+                card.querySelector('.sound-status').innerText = 'Playing';
+                card.querySelector('.play-icon').className = 'play-icon fa-solid fa-pause';
 
-            // Sync Volume Slider
-            const volSlider = card.querySelector('.card-volume');
-            if (volSlider) {
-                volSlider.value = activeObj.volumeMultiplier;
+                // Sync Volume Slider
+                const volSlider = card.querySelector('.card-volume');
+                if (volSlider) {
+                    volSlider.value = activeObj.volumeMultiplier;
+                }
+
+                // CRITICAL: Update the reference in the active object
+                // The old 'card' DOM node is now garbage (detached), so we must point to the new one
+                activeObj.card = card;
             }
-
-            // CRITICAL: Update the reference in the active object
-            // The old 'card' DOM node is now garbage (detached), so we must point to the new one
-            activeObj.card = card;
         }
     });
 }
 
-function createSoundCard(name, src) {
+function createSoundCard(name, src, file) {
     const div = document.createElement('div');
     div.className = 'sound-card';
     div.id = `card-${name.replace(/\s+/g, '-')}`;
@@ -154,46 +206,91 @@ function createSoundCard(name, src) {
     // Remove extension for display
     const displayName = name.replace(/\.[^/.]+$/, "");
 
-    div.innerHTML = `
-        <div class="sound-card-header">
-            <div class="sound-name">${displayName}</div>
-            <i class="play-icon fa-solid fa-play"></i>
-        </div>
-        <div class="sound-duration-preview">--:--</div>
-        <div class="sound-footer">
-            <div class="sound-status">Ready</div>
-            <!-- Individual Volume Limit -->
-            <input type="range" class="card-volume" min="0" max="1" step="0.05" value="1" title="Track Volume">
-        </div>
-    `;
+    // Customize Content based on Mode
+    if (state.mode === 'visual') {
+        div.classList.add('preview-mode');
 
-    // Fetch Duration
-    const tempAudio = new Audio(src);
-    tempAudio.preload = 'metadata'; // Only head
-    tempAudio.onloadedmetadata = () => {
-        const dur = formatTime(tempAudio.duration);
-        div.querySelector('.sound-duration-preview').innerText = dur;
-    };
+        // Determine type from extension
+        const ext = name.split('.').pop().toLowerCase();
+        const isVideo = ['mp4', 'webm', 'mov', 'avi'].includes(ext);
 
-    // Click on card body handles Play/Pause
+        let previewHTML = '';
+        if (isVideo) {
+            // Video Preview (Muted, generic poster or empty)
+            previewHTML = `<video src="${src}" class="card-preview" muted preload="metadata"></video>`;
+        } else {
+            // Image Preview
+            previewHTML = `<img src="${src}" class="card-preview" loading="lazy">`;
+        }
+
+        div.innerHTML = `
+            ${previewHTML}
+            <div class="sound-card-header">
+                <div class="sound-name">${displayName}</div>
+                <i class="play-icon fa-solid fa-eye"></i>
+            </div>
+        `;
+    } else {
+        // Audio Mode Layout
+        div.innerHTML = `
+            <div class="sound-card-header">
+                <div class="sound-name">${displayName}</div>
+                <i class="play-icon fa-solid fa-play"></i>
+            </div>
+            <div class="sound-duration-preview">--:--</div>
+            <div class="sound-footer">
+                <div class="sound-status">Ready</div>
+                <input type="range" class="card-volume" min="0" max="1" step="0.05" value="1" title="Track Volume">
+            </div>
+        `;
+
+        // Fetch Duration
+        const tempAudio = new Audio(src);
+        tempAudio.preload = 'metadata'; // Only head
+        tempAudio.onloadedmetadata = () => {
+            const dur = formatTime(tempAudio.duration);
+            const preview = div.querySelector('.sound-duration-preview');
+            if (preview) preview.innerText = dur;
+        };
+    }
+
+    // Click on card body handles Play/Pause or Show
     div.onclick = (e) => {
         // Ignore if clicking slider
         if (e.target.classList.contains('card-volume')) return;
-        toggleSound(src, div);
-    };
 
-    // Volume Slider Logic
-    const volSlider = div.querySelector('.card-volume');
-    volSlider.oninput = (e) => {
-        e.stopPropagation();
-        const newVol = parseFloat(e.target.value);
-        // Update active audio volume if playing
-        const active = state.activeAudio.find(a => a.src === src);
-        if (active) {
-            active.volumeMultiplier = newVol;
-            active.audio.volume = state.volume * newVol;
+        if (state.mode === 'audio') {
+            toggleSound(src, div);
+        } else {
+            // Visual Mode: Send to Projector
+            projectorChannel.postMessage({
+                type: 'show',
+                src: src,
+                volume: state.volume // Send current master volume
+            });
+
+            // Visual feedback locally
+            // Reset others
+            document.querySelectorAll('.sound-card').forEach(c => c.classList.remove('playing'));
+            div.classList.add('playing');
         }
     };
+
+
+    // Volume Slider Logic (Audio Only)
+    const volSlider = div.querySelector('.card-volume');
+    if (volSlider) {
+        volSlider.oninput = (e) => {
+            e.stopPropagation();
+            const newVol = parseFloat(e.target.value);
+            // Update active audio volume if playing
+            const active = state.activeAudio.find(a => a.src === src);
+            if (active) {
+                active.volumeMultiplier = newVol;
+                active.audio.volume = state.volume * newVol;
+            }
+        };
+    }
 
     return div;
 }
@@ -354,9 +451,15 @@ function stopAll() {
 
 function updateVolume(e) {
     state.volume = parseFloat(e.target.value);
-    // Update currently playing tracks
+    // Update currently playing audio tracks
     state.activeAudio.forEach(obj => {
         obj.audio.volume = state.volume * obj.volumeMultiplier;
+    });
+
+    // Sync volume to Projector (for video)
+    projectorChannel.postMessage({
+        type: 'volume',
+        volume: state.volume
     });
 }
 
