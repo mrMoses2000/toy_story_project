@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Projector View</title>
+    <style>
+        body {
+            background-color: black;
+            margin: 0;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            position: relative;
+        }
+
+        #media-container {
+            width: 100%;
+            height: 100%;
+            position: relative;
+        }
+
+        .media-item {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            opacity: 0;
+            transition: opacity 1s ease-in-out;
+        }
+
+        .media-item.active {
+            opacity: 1;
+        }
+
+        #fullscreen-hint {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: Arial, sans-serif;
+            font-size: 20px;
+            color: #fff;
+            background: rgba(0, 0, 0, 0.6);
+            z-index: 5;
+            letter-spacing: 0.5px;
+            text-align: center;
+            padding: 20px;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="media-container"></div>
+    <div id="fullscreen-hint">Кликните, чтобы включить полноэкранный режим</div>
+    <script>
+        const channel = new BroadcastChannel('projector_channel');
+        const container = document.getElementById('media-container');
+        const fullscreenHint = document.getElementById('fullscreen-hint');
+
+        let currentVolume = 1.0; // Default volume
+        let currentVideo = null; // Reference to playing video
+
+        channel.onmessage = (event) => {
+            const { type, src, mediaType, action, volume } = event.data;
+
+            if (type === 'show') {
+                showMedia(src, volume || currentVolume);
+            } else if (type === 'clear') {
+                clearMedia();
+            } else if (type === 'volume') {
+                // Update volume for playing video
+                currentVolume = volume;
+                if (currentVideo) {
+                    currentVideo.volume = volume;
+                }
+            } else if (type === 'fullscreen') {
+                requestFullscreen();
+            }
+        };
+
+        function requestFullscreen() {
+            const elem = document.documentElement;
+            if (document.fullscreenElement || document.webkitFullscreenElement) return;
+
+            const request = elem.requestFullscreen || elem.webkitRequestFullscreen || elem.mozRequestFullScreen || elem.msRequestFullscreen;
+            if (request) {
+                try {
+                    request.call(elem);
+                } catch (e) {
+                    // Ignore; user can click to allow fullscreen.
+                }
+            }
+        }
+
+        function updateFullscreenHint() {
+            const isFullscreen = !!(document.fullscreenElement || document.webkitFullscreenElement);
+            fullscreenHint.style.display = isFullscreen ? 'none' : 'flex';
+        }
+
+        fullscreenHint.addEventListener('click', () => {
+            requestFullscreen();
+        });
+
+        document.addEventListener('fullscreenchange', updateFullscreenHint);
+        document.addEventListener('webkitfullscreenchange', updateFullscreenHint);
+
+        function showMedia(src, volume) {
+            // Determine actual media type from extension
+            const ext = src.split('.').pop().toLowerCase();
+            const isVideo = ['mp4', 'webm', 'mov', 'avi'].includes(ext);
+
+            // Create new element
+            let el;
+            if (isVideo) {
+                el = document.createElement('video');
+                el.src = src;
+                el.autoplay = true;
+                el.loop = true;
+                el.muted = false; // Sound enabled!
+                el.volume = volume;
+                el.playsInline = true;
+                currentVideo = el; // Track for volume updates
+            } else {
+                el = document.createElement('img');
+                el.src = src;
+                currentVideo = null; // No video playing
+            }
+
+            el.className = 'media-item';
+            container.appendChild(el);
+
+            // Fade in (Force reflow)
+            el.offsetHeight;
+            el.classList.add('active');
+
+            // Remove old elements after transition
+            setTimeout(() => {
+                Array.from(container.children).forEach(child => {
+                    if (child !== el) {
+                        // Pause old videos
+                        if (child.tagName === 'VIDEO') {
+                            child.pause();
+                        }
+                        child.classList.remove('active');
+                        setTimeout(() => child.remove(), 1000);
+                    }
+                });
+            }, 100);
+        }
+
+        function clearMedia() {
+            Array.from(container.children).forEach(child => {
+                if (child.tagName === 'VIDEO') {
+                    child.pause();
+                }
+                child.classList.remove('active');
+                setTimeout(() => child.remove(), 1000);
+            });
+            currentVideo = null;
+        }
+    </script>
+</body>
+
+</html>
