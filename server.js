@@ -12,8 +12,14 @@ const MEDIA_DIR = path.join(__dirname, 'медиа');
 app.use(express.static(path.join(__dirname, 'public')));
 
 // Middleware to serve audio files with URL decoding
-app.use('/media', express.static(MUSIC_DIR));
-app.use('/visuals', express.static(MEDIA_DIR));
+const mediaOptions = process.env.MEDIA_CDN_CACHE === '1' ? {
+    setHeaders(res) {
+        res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=300');
+    },
+} : undefined;
+
+app.use('/media', express.static(MUSIC_DIR, mediaOptions));
+app.use('/visuals', express.static(MEDIA_DIR, mediaOptions));
 
 // API to list files and folders
 app.get('/api/files', (req, res) => {
