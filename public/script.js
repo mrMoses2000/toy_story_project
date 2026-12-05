@@ -2,6 +2,7 @@ const state = {
     files: [],       // Raw data from server
     currentTab: 'root', // 'root' or folder name
     activeAudio: [], // Array of { id, element, btnId }
+    activeVisualSrc: '',
     volume: 1.0,
     currentTrackName: '',
     mode: 'audio' // 'audio' or 'visual'
@@ -15,26 +16,26 @@ const nav = document.getElementById('category-nav');
 const masterVolumeSlider = document.getElementById('master-volume');
 const stopAllBtn = document.getElementById('stop-all-btn');
 const tracksContainer = document.getElementById('tracks-container');
+const refreshBtn = document.getElementById('refresh-files-btn');
 
+const AUTO_REFRESH_MS = 8000;
+
+let renderedMode = null;
+let filesRequest = 0;
+let lastHandledFilesRequest = 0;
+let projectorWindow = null;
 // Mode Buttons
 const btnAudio = document.getElementById('mode-audio');
 const btnVideo = document.getElementById('mode-video');
 const btnProjector = document.getElementById('open-projector-btn');
 
 async function init() {
-    try {
-        const res = await fetch('/api/files');
-        state.files = await res.json();
-        renderNav();
-        renderGrid();
-    } catch (e) {
-        console.error("Failed to load files", e);
-        grid.innerHTML = '<div style="color:red">Error loading files from server.</div>';
-    }
+    await reloadFiles();
 
     // Event Listeners
     masterVolumeSlider.addEventListener('input', updateVolume);
     stopAllBtn.addEventListener('click', stopAll);
+    refreshBtn.addEventListener('click', () => reloadFiles());
 
     // Spacebar to stop
     document.addEventListener('keydown', (e) => {
@@ -53,14 +54,22 @@ async function init() {
 
     // Open Projector
     btnProjector.onclick = () => {
-        window.open('projector.html', 'ProjectorWindow', 'width=800,height=600,menubar=no,toolbar=no');
+        openProjectorWindow();
     };
+
+    setInterval(() => {
+        if (!document.hidden) {
+            reloadFiles(false);
+        }
+    }, AUTO_REFRESH_MS);
 }
 
 async function switchMode(newMode) {
     if (state.mode === newMode) return;
 
     state.mode = newMode;
+    renderedMode = null;
+    lastHandledFilesRequest = filesRequest;
     state.currentTab = 'root'; // Reset tab
 
     // UI Updates
@@ -72,13 +81,35 @@ async function switchMode(newMode) {
         btnVideo.classList.add('active');
     }
 
+    await reloadFiles(false);
+}
+
+async function reloadFiles(showError = true) {
+    const mode = state.mode;
+    const request = ++filesRequest;
     try {
-        const res = await fetch(`/api/files?type=${state.mode}`);
-        state.files = await res.json();
+        const res = await fetch(`/api/files?type=${mode}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const files = await res.json();
+        if (request <= lastHandledFilesRequest) return;
+        lastHandledFilesRequest = request;
+
+        if (!showError && renderedMode === mode && JSON.stringify(files) === JSON.stringify(state.files)) {
+            return;
+        }
+
+        state.files = files;
         renderNav();
         renderGrid();
+        renderedMode = mode;
     } catch (e) {
+        if (request < lastHandledFilesRequest) return;
+        lastHandledFilesRequest = request;
         console.error("Failed to load files", e);
+        if (showError) {
+            grid.innerHTML = '<div style="color:red">Error loading files from server.</div>';
+            renderedMode = null;
+        }
     }
 }
 
@@ -87,6 +118,11 @@ function renderNav() {
 
     // Folders only
     const folders = state.files.filter(item => item.type === 'folder');
+    const folderNames = new Set(folders.map(folder => folder.name));
+
+    if (state.currentTab !== 'root' && !folderNames.has(state.currentTab)) {
+        state.currentTab = folders.length > 0 ? folders[0].name : 'root';
+    }
 
     // Auto-select first folder if currently root or invalid
     if (state.currentTab === 'root' && folders.length > 0) {
@@ -134,6 +170,57 @@ function updateNavUI() {
             btn.classList.remove('has-playing');
         }
     });
+}
+
+function getProjectorBounds() {
+    const screenX = window.screenX ?? window.screenLeft ?? 0;
+    const screenY = window.screenY ?? window.screenTop ?? 0;
+    const outerWidth = window.outerWidth || window.innerWidth;
+    const outerHeight = window.outerHeight || window.innerHeight;
+
+    return {
+        left: screenX + outerWidth,
+        top: screenY,
+        width: outerWidth,
+        height: outerHeight
+    };
+}
+
+function openProjectorWindow() {
+    const bounds = getProjectorBounds();
+    const features = [
+        `width=${bounds.width}`,
+        `height=${bounds.height}`,
+        `left=${bounds.left}`,
+        `top=${bounds.top}`,
+        'menubar=no',
+        'toolbar=no',
+        'location=no',
+        'status=no',
+        'resizable=yes',
+        'scrollbars=no'
+    ].join(',');
+
+    projectorWindow = window.open('projector.html', 'ProjectorWindow', features);
+    if (!projectorWindow) {
+        alert('Не удалось открыть окно проектора. Проверьте блокировку всплывающих окон.');
+        return;
+    }
+
+    projectorWindow.focus();
+
+    setTimeout(() => {
+        try {
+            projectorWindow.moveTo(bounds.left, bounds.top);
+            projectorWindow.resizeTo(bounds.width, bounds.height);
+        } catch (e) {
+            // Some browsers block move/resize; user can move window manually.
+        }
+    }, 400);
+
+    setTimeout(() => {
+        projectorChannel.postMessage({ type: 'fullscreen' });
+    }, 800);
 }
 
 function renderGrid() {
@@ -190,6 +277,10 @@ function renderGrid() {
                 // CRITICAL: Update the reference in the active object
                 // The old 'card' DOM node is now garbage (detached), so we must point to the new one
                 activeObj.card = card;
+            }
+        } else if (state.mode === 'visual') {
+            if (state.activeVisualSrc === fullPath) {
+                card.classList.add('playing');
             }
         }
     });
@@ -268,6 +359,7 @@ function createSoundCard(name, src, file) {
                 src: src,
                 volume: state.volume // Send current master volume
             });
+            state.activeVisualSrc = src;
 
             // Visual feedback locally
             // Reset others
@@ -471,4 +563,3 @@ function cleanupAudio() {
 // updatePlayerBar removed
 
 init();
-

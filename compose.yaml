@@ -1,0 +1,12 @@
+services:
+  toy-story:
+    build:
+      context: .
+      args:
+        NODE_IMAGE: node:22-alpine
+    restart: unless-stopped
+    ports:
+      - "${TOY_STORY_BIND:-127.0.0.1:8136}:3000"
+    volumes:
+      - ./медиа:/app/медиа:ro
+      - ./музыка:/app/музыка:ro

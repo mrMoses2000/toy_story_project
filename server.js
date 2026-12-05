@@ -2,7 +2,7 @@ const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const app = express();
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 
 // Path to music files
 const MUSIC_DIR = path.join(__dirname, 'музыка');
@@ -32,6 +32,10 @@ app.get('/api/files', (req, res) => {
 
 // Helper function to scan directory recursively
 function scanDirectory(dirPath, type = 'audio') {
+    if (!fs.existsSync(dirPath)) {
+        return [];
+    }
+
     const items = fs.readdirSync(dirPath, { withFileTypes: true });
 
     // Sort: Folders first, then files
@@ -79,4 +83,5 @@ function scanDirectory(dirPath, type = 'audio') {
 app.listen(PORT, () => {
     console.log(`Server running at http://localhost:${PORT}`);
     console.log(`Scanning music from: ${MUSIC_DIR}`);
+    console.log(`Scanning visuals from: ${MEDIA_DIR}`);
 });

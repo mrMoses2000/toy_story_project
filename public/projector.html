@@ -14,6 +14,7 @@
             justify-content: center;
             align-items: center;
             height: 100vh;
+            position: relative;
         }
 
         #media-container {
@@ -36,14 +37,32 @@
         .media-item.active {
             opacity: 1;
         }
+
+        #fullscreen-hint {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: Arial, sans-serif;
+            font-size: 20px;
+            color: #fff;
+            background: rgba(0, 0, 0, 0.6);
+            z-index: 5;
+            letter-spacing: 0.5px;
+            text-align: center;
+            padding: 20px;
+        }
     </style>
 </head>
 
 <body>
     <div id="media-container"></div>
+    <div id="fullscreen-hint">Кликните, чтобы включить полноэкранный режим</div>
     <script>
         const channel = new BroadcastChannel('projector_channel');
         const container = document.getElementById('media-container');
+        const fullscreenHint = document.getElementById('fullscreen-hint');
 
         let currentVolume = 1.0; // Default volume
         let currentVideo = null; // Reference to playing video
@@ -61,8 +80,39 @@
                 if (currentVideo) {
                     currentVideo.volume = volume;
                 }
+            } else if (type === 'fullscreen') {
+                requestFullscreen();
             }
         };
+
+        function requestFullscreen() {
+            const elem = document.documentElement;
+            if (document.fullscreenElement || document.webkitFullscreenElement) return;
+
+            const request = elem.requestFullscreen || elem.webkitRequestFullscreen || elem.mozRequestFullScreen || elem.msRequestFullscreen;
+            if (request) {
+                try {
+                    request.call(elem);
+                } catch (e) {
+                    // Ignore; user can click to allow fullscreen.
+                }
+            }
+        }
+
+        function updateFullscreenHint() {
+            const isFullscreen = !!(document.fullscreenElement || document.webkitFullscreenElement);
+            fullscreenHint.style.display = isFullscreen ? 'none' : 'flex';
+        }
+
+        fullscreenHint.addEventListener('click', () => {
+            requestFullscreen();
+        });
+
+        document.addEventListener('fullscreenchange', updateFullscreenHint);
+        document.addEventListener('webkitfullscreenchange', updateFullscreenHint);
+
+        const safeOpening = '/visuals/Сцена - Подвал/открытие.mp4';
+        const christmasFinale = '/visuals/Рождество/Generated Image January 02, 2026 - 10_09PM.jpeg';
 
         function showMedia(src, volume) {
             // Determine actual media type from extension
@@ -75,7 +125,15 @@
                 el = document.createElement('video');
                 el.src = src;
                 el.autoplay = true;
-                el.loop = true;
+                const isSafeOpening = decodeURIComponent(new URL(src, document.baseURI).pathname) === safeOpening;
+                el.loop = !isSafeOpening;
+                if (isSafeOpening) {
+                    el.addEventListener('ended', () => {
+                        if (currentVideo === el) {
+                            showMedia(encodeURI(christmasFinale), currentVolume);
+                        }
+                    }, { once: true });
+                }
                 el.muted = false; // Sound enabled!
                 el.volume = volume;
                 el.playsInline = true;
